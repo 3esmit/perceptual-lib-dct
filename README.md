@@ -1,21 +1,25 @@
-# perceptual-lib-dct
+# lib-dct
+
+Version 0.1.0
 
 Rust implementation of the libpHash 64-bit image DCT fingerprint.
+
+[**Benchmark results**](#performance) · **8.84× to 2,046.94× speedup** over the reference across 6 inputs. Rust used **88.69% to 99.95% less time** per call. All 6 outputs matched.
 
 ## Usage
 
 Add the library to a Rust project with Cargo.
 
 ```sh
-cargo add --git https://github.com/3esmit/perceptual-lib-dct.git perceptual-lib-dct
+cargo add --git https://github.com/3esmit/rust-lib-dct.git --branch release/0.1 lib-dct
 ```
 
 ```rust
-use perceptual_lib_dct::Rgb;
+use lib_dct::Rgb;
 
 let rgb = vec![127; 64 * 64 * 3];
 let image = Rgb { width: 64, height: 64, pixels: &rgb };
-let signature = perceptual_lib_dct::hash(&image).unwrap();
+let signature = lib_dct::hash(&image).unwrap();
 ```
 
 Pass one decoded `Rgb` image with each dimension between 1 and 1024 pixels. Supply exactly `width * height * 3` bytes of packed RGB8 in row-major order, with orientation already applied.
@@ -24,34 +28,36 @@ The `Vec<String>` contains one 64-bit hash encoded as 16 hexadecimal digits. Com
 
 The algorithm sums 7×7 neighborhoods of limited-range luma on a 32×32 grid. Only the 63 nonconstant low-frequency coefficients determine the median threshold. All 64 coefficients contribute output bits.
 
-## Implementation notes
+## Performance
 
-Rust computes the 7×7 sums only at the 1,024 locations retained by CImg’s nearest-neighbor resize and reuses eight cosine basis vectors. Each product rounds to single precision before the double-precision accumulation, matching CImg’s matrix arithmetic. The `e5bdad184` profile starts at coefficient `(0, 0)` and emits the most significant bit first. pHash 0.9.4 and 0.9.6 start at `(1, 1)`, take the median of all 64 selected coefficients and emit the least significant bit first.
+Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
 
-### Lossless index storage
+Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. Noise B uses seed 7917. The C++ reference includes reading a cached uncompressed PPM file. Rust receives decoded pixels. The pattern combines gradients, XOR and products of pixel coordinates. Rust returns hexadecimal strings. The reference timing excludes conversion to hexadecimal.
 
-An index can store each 16-digit hexadecimal value as 8 bytes, halving the payload. Keep the original byte order and restore leading zeros when formatting the string. Round-trip checks recovered every tested value. This is an optional storage format. The public API and hashing cost are unchanged.
+### `hash` vs. pHash
 
-## Performance and resource use
+| Input | Time vs. reference | Speedup | Rust (µs) | Reference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| 64×64 noise | **88.69% less** | 8.84× | 102.485 | 906.122 |
+| 512×512 noise | **99.80% less** | 509.61× | 104.468 | 53,237.648 |
+| 512×512 pattern | **99.81% less** | 532.62× | 111.718 | 59,502.976 |
+| 640×480 noise | **99.82% less** | 552.80× | 110.033 | 60,826.143 |
+| 640×480 noise B | **99.83% less** | 595.81× | 106.168 | 63,256.054 |
+| 1024×1024 noise | **99.95% less** | 2,046.94× | 107.58 | 220,209.962 |
 
-The v7 run checked all 6 cases below against freshly executed references and the v6 outputs. The v6 column gives the earlier Rust median for the same input. The two runs were independent, so changes between releases also reflect machine load.
+<details>
+<summary>hash — latency, throughput, CPU, memory, allocations and I/O</summary>
 
-Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process ran on one logical CPU. Different cases could run concurrently. Times are per call. Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. Noise B uses seed 7917. The C++ reference includes reading a cached uncompressed PPM file. Rust receives decoded pixels. The pattern combines gradients, XOR and products of pixel coordinates. Rust returns hexadecimal strings. The reference timing excludes conversion to hexadecimal.
+Each row uses 51 warm Rust calls and 21 reference calls. CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations.
 
-CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations. Rust used one thread.
-
-### `hash` and pHash e5bdad184
-
-All 6 outputs matched. Rust had a lower median in 6 of 6 cases. Each row uses 51 warm Rust calls and 21 reference calls. A ratio above 1 favors Rust.
-
-| Input | v6 µs | v7 µs | v7 p95 µs | Ref µs | Ref p95 µs | Ref / Rust | Calls/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64×64 noise | 102.4 | 102.5 | 182.9 | 906.1 | 1209.9 | 8.842× | 9757.5 |
-| 512×512 noise | 104.5 | 104.5 | 234.8 | 53,238 | 56,293 | 509.607× | 9572.3 |
-| 512×512 pattern | 142.5 | 111.7 | 882.6 | 59,503 | 131,921 | 532.618× | 8951.1 |
-| 640×480 noise | 105.1 | 110.0 | 302.4 | 60,826 | 87,491 | 552.799× | 9088.2 |
-| 640×480 noise B | 105.7 | 106.2 | 262.8 | 63,256 | 70,639 | 595.811× | 9419.0 |
-| 1024×1024 noise | 107.6 | 107.6 | 257.9 | 220,210 | 243,594 | 2046.941× | 9295.4 |
+| Input | Rust p95 µs | Ref p95 µs | Rust calls/s |
+| --- | ---: | ---: | ---: |
+| 64×64 noise | 182.9 | 1209.9 | 9757.5 |
+| 512×512 noise | 234.8 | 56,293 | 9572.3 |
+| 512×512 pattern | 882.6 | 131,921 | 8951.1 |
+| 640×480 noise | 302.4 | 87,491 | 9088.2 |
+| 640×480 noise B | 262.8 | 70,639 | 9419.0 |
+| 1024×1024 noise | 257.9 | 243,594 | 9295.4 |
 
 | Input | CPU µs | Ref CPU µs | Peak RSS MiB | Ref RSS MiB | End PSS MiB | Peak VM MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -61,9 +67,6 @@ All 6 outputs matched. Rust had a lower median in 6 of 6 cases. Each row uses 51
 | 640×480 noise | 171.4 | 63,180 | 3.04 | 4.52 | 2.32 | 8.21 |
 | 640×480 noise B | 128.9 | 63,948 | 3.04 | 4.52 | 2.32 | 8.21 |
 | 1024×1024 noise | 132.6 | 221,346 | 5.09 | 9.47 | 4.37 | 11.21 |
-
-<details>
-<summary>Rust allocations, throughput and operating system counters</summary>
 
 Each heap column is in bytes. The allocation counts separate new allocations and reallocations. Growth sums requests plus positive resize increments. Output is live heap held by the returned value.
 
@@ -114,23 +117,21 @@ Disk traffic, block I/O operations and scheduling counters below cover the full 
 <details>
 <summary>Measurement method</summary>
 
-The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. First call reports one cold measurement. A separate CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
+Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process used one logical CPU. Different inputs could run concurrently.
 
-A separate Rust executable records live heap bytes above the pre-call baseline. The input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the cases and reference versions shown.
+The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. The CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
 
-</details>
-
-<details>
-<summary>Other implementations in the earlier benchmark</summary>
-
-The following timings come from the previous comparison on its standard input. They are kept separate because the measurement sessions and some output formats differ.
-
-| Earlier input | Implementation | Median µs | p95 µs | Output or scope |
-| --- | --- | ---: | ---: | ---: |
-| 640×480 noise B | pHash 0.9.4 (C++) | 25,494 | 37,315 | 32 bits differ |
-| 640×480 noise B | pHash 0.9.6 (C++) | 24,849 | 28,220 | 32 bits differ |
+A separate Rust executable measures live heap bytes above the pre-call baseline. Input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the inputs and reference profiles shown.
 
 </details>
+
+## Implementation notes
+
+Rust computes the 7×7 sums only at the 1,024 locations retained by CImg’s nearest-neighbor resize and reuses eight cosine basis vectors. Each product rounds to single precision before the double-precision accumulation, matching CImg’s matrix arithmetic. The 8×8 coefficient grid starts at `(0, 0)`, and output starts with the most significant bit. A grid starting at `(1, 1)` changes the median and the selected coefficients. Packing the least significant bit first also changes the byte layout.
+
+### Lossless index storage
+
+An index can store each 16-digit hexadecimal value as 8 bytes, halving the payload. Keep the original byte order and restore leading zeros when formatting the string.
 
 ## Development
 
@@ -138,8 +139,8 @@ Run `cargo test --all-features` with Rust 1.90 or later.
 
 ## References
 
-- <https://github.com/aetilius/pHash/tree/e5bdad184f88c6d0e43f188c634b5e2e10ab7779/src>
+- [pHash reference source](https://github.com/aetilius/pHash/tree/e5bdad184f88c6d0e43f188c634b5e2e10ab7779/src)
 
 ## Origin and license
 
-Original Rust implementation at revision `cf2593cf24a7f5633393ce2afda87690086749eb`. See [AGPL-3.0-or-later](https://github.com/3esmit/perceptual-lib-dct/blob/a46402538b3ac1a3b408c4baed10353fafa90b67/LICENSE).
+This Rust implementation is licensed under [AGPL-3.0-or-later](https://github.com/3esmit/rust-lib-dct/blob/main/LICENSE).
