@@ -4,7 +4,13 @@ Version 0.1.0
 
 Rust implementation of the libpHash 64-bit image DCT fingerprint.
 
-[**Benchmark results**](#performance) · **8.84× to 2,046.94× speedup** over the reference across 6 inputs. Rust used **88.69% to 99.95% less time** per call. All 6 outputs matched.
+| Reference | Median time saved | Speedup range | Rust faster | Exact matches |
+| --- | ---: | ---: | ---: | ---: |
+| pHash | **99.82%** | 8.84×–2,046.94× | 6/6 | 6/6 |
+
+The reference reads a cached PPM file. Rust receives decoded pixels.
+
+Each case counts equally in the median. [See per-input timings and resource use](#performance).
 
 ## Usage
 
@@ -30,7 +36,7 @@ The algorithm sums 7×7 neighborhoods of limited-range luma on a 32×32 grid. On
 
 ## Performance
 
-Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
+Times are medians per call. Time saved is the difference between the reference and Rust times divided by the reference time. Speedup is the reference time divided by the Rust time. Values above 1× favor Rust.
 
 Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. Noise B uses seed 7917. The C++ reference includes reading a cached uncompressed PPM file. Rust receives decoded pixels. The pattern combines gradients, XOR and products of pixel coordinates. Rust returns hexadecimal strings. The reference timing excludes conversion to hexadecimal.
 
